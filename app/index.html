@@ -1288,6 +1288,7 @@ function renderReporte(root){
   root.innerHTML = `
     <div class="note">Ciclo de seguimiento: <b>Septiembre a Julio</b>. El "Balance pendiente" ya descuenta los abonos registrados para cada estudiante. Por defecto solo se muestran cuentas con saldo pendiente.</div>
     <div class="toolbar">
+      <div class="searchbar"><input id="rSearch" placeholder="🔍 Buscar por código, estudiante o familia…"></div>
       <div class="field"><label>Periodo</label><select id="rPeriodo">${periodos.map(p=>`<option value="${p}" ${p===periodo?'selected':''}>${p} · ${anioEscolar(p)}</option>`).join('') || '<option value="">Sin datos</option>'}</select></div>
       <div class="field"><label>Nivel</label><select id="rNivel"><option value="">Todos</option>${DB.catalogos.niveles.map(n=>`<option>${n}</option>`).join('')}</select></div>
       <div class="field"><label>Grado/Sección</label><select id="rGrado"><option value="">Todos</option>${DB.catalogos.grados.map(n=>`<option>${n}</option>`).join('')}</select></div>
@@ -1311,6 +1312,7 @@ function renderReporte(root){
     </div>
   `;
   const draw = ()=>{
+    const q = (document.getElementById('rSearch').value||'').toLowerCase().trim();
     const p = document.getElementById('rPeriodo').value;
     const nivel = document.getElementById('rNivel').value;
     const grado = document.getElementById('rGrado').value;
@@ -1320,6 +1322,12 @@ function renderReporte(root){
     const mostrarPagadas = document.getElementById('rMostrarPagadas').checked;
     let rows = DB.cuentas.filter(c=>c.periodo===p).map(c=>({...c,_est:estudianteByCodigo(c.codigoEstudiante)}));
     if (!mostrarPagadas) rows = rows.filter(r=> balancePendiente(r) > 0 && r.estado !== 'Regularizado');
+    if (q) rows = rows.filter(r=>{
+      const fam = r._est ? familiaByCodigo(r._est.codigoFamilia) : null;
+      const nombre = (r._est ? r._est.nombre : (r.nombreEstudianteImportado||'')).toLowerCase();
+      const familiaTxt = (fam ? fam.responsable : (r.nombreFamiliaImportado || r.codigoFamiliaImportado || '')).toLowerCase();
+      return (r.codigoEstudiante||'').toLowerCase().includes(q) || nombre.includes(q) || familiaTxt.includes(q);
+    });
     if (nivel) rows = rows.filter(r=>r._est && r._est.nivel===nivel);
     if (grado) rows = rows.filter(r=>r._est && r._est.grado===grado);
     if (estado) rows = rows.filter(r=>r.estado===estado);
@@ -1413,6 +1421,7 @@ function renderReporte(root){
     document.getElementById('rExport').onclick = ()=> exportarReporteReimportable(rows, `reporte_mensual_${p}.xlsx`);
   };
   ['rPeriodo','rNivel','rGrado','rEstado','rResp','rRango','rMostrarPagadas'].forEach(id=> document.getElementById(id).onchange = draw);
+  document.getElementById('rSearch').addEventListener('input', draw);
   const nuevaCuentaBtn = document.getElementById('rNuevaCuenta');
   if (nuevaCuentaBtn) nuevaCuentaBtn.onclick = ()=> openCuentaModal(null, document.getElementById('rPeriodo').value, ()=>{ renderReporte(root); });
   const generarSiguienteBtn = document.getElementById('rGenerarSiguiente');

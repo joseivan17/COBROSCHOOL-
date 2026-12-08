@@ -41,6 +41,7 @@ h1,h2,h3,.serif{font-family:"Lora",Georgia,"Times New Roman",serif}
 .wrap{max-width:900px;margin:0 auto;padding-inline:18px}
 .eyebrow{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--pri-3);font-weight:700}
 :root[data-theme="dark"] .eyebrow, :root:not([data-theme="light"]) .eyebrow{color:#C79BE0}
+:root[data-theme="dark"] .fold-h .ft, :root:not([data-theme="light"]) .fold-h .ft{color:#C79BE0}
 button{font-family:inherit}
 .btn{appearance:none;border:1px solid transparent;border-radius:11px;padding:11px 18px;font-weight:600;font-size:15px;cursor:pointer;transition:.15s;display:inline-flex;gap:8px;align-items:center;justify-content:center}
 .btn:focus-visible{outline:3px solid var(--pri-3);outline-offset:2px}
@@ -1769,7 +1770,6 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
       '<div class="field"><label>Tipo de caso</label><select id="cd-tipo">'+selOpts(c.tipo,TIPOS_CASO)+'</select></div>'+
       '<div class="field"><label>Descripción</label><input type="text" id="cd-desc" value="'+esc(c.desc||"")+'"></div>'+
       '</div>') : (
-      '<div class="eyebrow">Información de la incidencia (referida)</div>'+
       '<p style="margin:.3em 0"><b>Descripción:</b> '+esc(c.desc||"—")+'</p>'+
       '<p style="margin:.3em 0"><b>Acciones tomadas por el docente:</b> '+esc(c.accDoc||"—")+'</p>'+
       '<p style="margin:.3em 0"><b>Acciones tomadas por el coordinador:</b> '+esc(c.accCoord||"—")+'</p>');
@@ -1805,7 +1805,7 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
         '<div><div class="eyebrow">Caso '+esc(c.nombre||c.cod||"(directo)")+' · '+esc(c.cod||"")+(c.curso?(" · "+esc(c.curso)):"")+'</div>'+
         '<h2 style="font-size:20px;margin:.2em 0">'+esc(c.tipo)+'</h2>'+
         '<span class="tag">'+esc(c.origen)+'</span> <span class="tag">Registrado: '+esc(c.fecha)+'</span> <span class="tag">Grado al registrar: '+esc(c.gradoRegistro||c.curso||"—")+'</span></div><div>'+badgeClasif(c.clasif)+'</div></div>'+
-      fold("1","Identificación del estudiante",ident,!!isNew)+
+      fold("1",(c.origen==="Directo"?"Identificación del estudiante":"Información de la incidencia (referida)"),ident,!!isNew)+
       fold("2","Clasificación y estado",sec2,!isNew,c.clasif+" · "+c.estado)+
       fold("3","Intervención de Orientación",sec3,!isNew)+
       fold("4","Familia y seguimiento",sec4,false)+

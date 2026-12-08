@@ -918,6 +918,12 @@ function periodosDisponibles(){
   return [...new Set(DB.cuentas.map(c=>c.periodo))].sort().reverse();
 }
 function ultimoPeriodo(){ const p = periodosDisponibles(); return p[0] || null; }
+// Periodos (AAAA-MM) presentes en el historial de gestiones, derivados de la fecha de cada
+// gestión — el historial no guarda un campo "periodo" propio, así que se calcula a partir de
+// cuándo ocurrió la gestión, igual de formato que el periodo de Reporte Mensual.
+function periodosDeSeguimientos(){
+  return [...new Set(DB.seguimientos.map(s=>(s.fecha||'').slice(0,7)).filter(Boolean))].sort().reverse();
+}
 function diasDesde(fechaStr){
   if(!fechaStr) return Infinity;
   // "2026-11-08" sin hora se interpreta como medianoche UTC por defecto en JS — se fuerza a
@@ -2416,6 +2422,7 @@ function renderHistorial(root){
   root.innerHTML = `
     <div class="toolbar">
       <div class="searchbar"><input id="hSearch" placeholder="Buscar por estudiante…"></div>
+      <div class="field"><label>Periodo</label><select id="hPeriodo"><option value="">Todos</option>${periodosDeSeguimientos().map(p=>`<option value="${p}">${p} · ${anioEscolar(p)}</option>`).join('')}</select></div>
       <div class="field"><label>Responsable</label><select id="hResp"><option value="">Todos</option>${DB.catalogos.responsables.map(r=>`<option>${r}</option>`).join('')}</select></div>
       <div class="field"><label>Medio</label><select id="hMedio"><option value="">Todos</option>${DB.catalogos.mediosContacto.map(r=>`<option>${r}</option>`).join('')}</select></div>
       <div class="field"><label>Resultado</label><select id="hResultado"><option value="">Todos</option>${DB.catalogos.resultadosGestion.map(r=>`<option>${r}</option>`).join('')}</select></div>
@@ -2427,9 +2434,11 @@ function renderHistorial(root){
   let filasActuales = [];
   const draw = ()=>{
     const q = (document.getElementById('hSearch').value||'').toLowerCase();
+    const periodo = document.getElementById('hPeriodo').value;
     const resp = document.getElementById('hResp').value, medio = document.getElementById('hMedio').value, resultado = document.getElementById('hResultado').value;
     let rows = [...DB.seguimientos].sort((a,b)=>b.fecha.localeCompare(a.fecha));
     if (q) rows = rows.filter(s=>{ const est = estudianteByCodigo(s.codigoEstudiante); return (est&&est.nombre.toLowerCase().includes(q)) || s.codigoEstudiante.toLowerCase().includes(q); });
+    if (periodo) rows = rows.filter(s=>(s.fecha||'').slice(0,7)===periodo);
     if (resp) rows = rows.filter(s=>s.responsable===resp);
     if (medio) rows = rows.filter(s=>s.medio===medio);
     if (resultado) rows = rows.filter(s=>s.resultado===resultado);
@@ -2451,7 +2460,7 @@ function renderHistorial(root){
       btn.onclick = ()=> eliminarGestion(btn.dataset.delgest, draw);
     });
   };
-  ['hSearch','hResp','hMedio','hResultado'].forEach(id=>{
+  ['hSearch','hPeriodo','hResp','hMedio','hResultado'].forEach(id=>{
     const el = document.getElementById(id); el.addEventListener(id==='hSearch'?'input':'change', draw);
   });
   document.getElementById('hExport').onclick = ()=> exportCSV(filasActuales.map(s=>{
@@ -2543,25 +2552,12 @@ function renderUsuarios(root){
       <h2>Usuarios del sistema</h2>
       <p class="small">Cada usuario inicia sesión con su <b>correo y contraseña</b>. Roles: <b>Administrador</b> (acceso total), <b>Contable</b> (gestión y reportes, sin catálogos ni usuarios) o <b>Auxiliar</b> (consulta y registro de gestiones propias).</p>
       <div class="note">Este sistema no tiene servidor de correo, por lo que no puede enviar enlaces de recuperación por email. Cada usuario puede recuperar su propia clave respondiendo su <b>pregunta de seguridad</b> en la pantalla de inicio de sesión. Si la olvida también, un Administrador puede restablecerla aquí manualmente. Tras ${MAX_INTENTOS_FALLIDOS} intentos fallidos, la cuenta se bloquea sola por ${BLOQUEO_MINUTOS} minutos.</div>
+      <div class="toolbar">
+        <div class="searchbar"><input id="uSearch" placeholder="🔍 Buscar por nombre o correo…"></div>
+      </div>
       <div class="tablewrap" style="max-height:360px;">
         <table><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th>Último acceso</th><th></th></tr></thead>
-        <tbody>${DB.usuarios.map((u,i)=>{
-          const bloqueado = u.bloqueadoHasta && new Date(u.bloqueadoHasta) > new Date();
-          return `<tr>
-          <td>${u.nombre}${u.correo===SESSION.correo?' <span class="small">(usted)</span>':''}</td>
-          <td class="mono">${u.correo}</td>
-          <td><select data-ur="${i}" ${u.correo===SESSION.correo?'disabled title="No puede cambiarse su propio rol"':''}>
-            <option value="admin" ${u.rol==='admin'?'selected':''}>Administrador</option>
-            <option value="contable" ${u.rol==='contable'?'selected':''}>Contable</option>
-            <option value="auxiliar" ${u.rol==='auxiliar'?'selected':''}>Auxiliar</option>
-          </select></td>
-          <td>${bloqueado?`<span class="pill-error">Bloqueada</span>`:`<span class="pill-ok">Activa</span>`}</td>
-          <td class="small mono">${u.ultimoAcceso ? new Date(u.ultimoAcceso).toLocaleString('es-DO') : 'Nunca'}</td>
-          <td style="white-space:nowrap;">
-            <button class="btn btn-sm" data-ureset="${i}">Restablecer clave</button>
-            <button class="btn btn-sm btn-danger" data-udel="${i}" ${u.correo===SESSION.correo?'disabled title="No puede eliminar su propia cuenta"':''}>Eliminar</button>
-          </td>
-        </tr>`;}).join('')}</tbody></table>
+        <tbody id="uBody"></tbody></table>
       </div>
       <hr class="sep">
       <h2>Agregar nuevo usuario</h2>
@@ -2576,31 +2572,56 @@ function renderUsuarios(root){
       <div style="margin-top:12px;"><button class="btn btn-primary" id="addUser">Agregar usuario</button></div>
     </div>
   `;
-  root.querySelectorAll('[data-ur]').forEach(sel=> sel.onchange = async ()=>{
-    const u = DB.usuarios[Number(sel.dataset.ur)];
-    const antes = u.rol;
-    u.rol = sel.value; await saveUsuarios();
-    registrarAuditoria('Rol de usuario cambiado', `${u.correo}: ${ROLE_LABEL[antes]} → ${ROLE_LABEL[u.rol]}`);
-    renderUsuarios(root);
-  });
-  root.querySelectorAll('[data-udel]').forEach(btn=> btn.onclick = async ()=>{
-    if (!confirm('¿Eliminar este usuario? Ya no podrá iniciar sesión.')) return;
-    const u = DB.usuarios[Number(btn.dataset.udel)];
-    DB.usuarios.splice(Number(btn.dataset.udel),1); await saveUsuarios();
-    registrarAuditoria('Usuario eliminado', u ? u.correo : '');
-    renderUsuarios(root);
-  });
-  root.querySelectorAll('[data-ureset]').forEach(btn=> btn.onclick = async ()=>{
-    const u = DB.usuarios[Number(btn.dataset.ureset)];
-    const nueva = prompt(`Nueva contraseña temporal para ${u.nombre} (${u.correo}):\n(mínimo 6 caracteres — compártala con la persona por un medio seguro)`);
-    if (!nueva) return;
-    if (nueva.trim().length < 6){ alert('La contraseña debe tener al menos 6 caracteres.'); return; }
-    u.passwordHash = await hashText(nueva.trim());
-    u.intentosFallidos = 0; u.bloqueadoHasta = null;
-    await saveUsuarios();
-    registrarAuditoria('Contraseña restablecida por Administrador', u.correo);
-    alert(`Contraseña restablecida para ${u.nombre}. Compártasela de forma segura.`);
-  });
+  const draw = ()=>{
+    const q = (document.getElementById('uSearch').value||'').toLowerCase();
+    const filas = DB.usuarios
+      .map((u,i)=>({u,i}))
+      .filter(({u})=> !q || u.nombre.toLowerCase().includes(q) || u.correo.toLowerCase().includes(q));
+    document.getElementById('uBody').innerHTML = filas.map(({u,i})=>{
+      const bloqueado = u.bloqueadoHasta && new Date(u.bloqueadoHasta) > new Date();
+      return `<tr>
+      <td>${u.nombre}${u.correo===SESSION.correo?' <span class="small">(usted)</span>':''}</td>
+      <td class="mono">${u.correo}</td>
+      <td><select data-ur="${i}" ${u.correo===SESSION.correo?'disabled title="No puede cambiarse su propio rol"':''}>
+        <option value="admin" ${u.rol==='admin'?'selected':''}>Administrador</option>
+        <option value="contable" ${u.rol==='contable'?'selected':''}>Contable</option>
+        <option value="auxiliar" ${u.rol==='auxiliar'?'selected':''}>Auxiliar</option>
+      </select></td>
+      <td>${bloqueado?`<span class="pill-error">Bloqueada</span>`:`<span class="pill-ok">Activa</span>`}</td>
+      <td class="small mono">${u.ultimoAcceso ? new Date(u.ultimoAcceso).toLocaleString('es-DO') : 'Nunca'}</td>
+      <td style="white-space:nowrap;">
+        <button class="btn btn-sm" data-ureset="${i}">Restablecer clave</button>
+        <button class="btn btn-sm btn-danger" data-udel="${i}" ${u.correo===SESSION.correo?'disabled title="No puede eliminar su propia cuenta"':''}>Eliminar</button>
+      </td>
+    </tr>`;}).join('') || `<tr><td colspan="6" class="empty">Ningún usuario coincide con la búsqueda.</td></tr>`;
+
+    document.getElementById('uBody').querySelectorAll('[data-ur]').forEach(sel=> sel.onchange = async ()=>{
+      const u = DB.usuarios[Number(sel.dataset.ur)];
+      const antes = u.rol;
+      u.rol = sel.value; await saveUsuarios();
+      registrarAuditoria('Rol de usuario cambiado', `${u.correo}: ${ROLE_LABEL[antes]} → ${ROLE_LABEL[u.rol]}`);
+      draw();
+    });
+    document.getElementById('uBody').querySelectorAll('[data-udel]').forEach(btn=> btn.onclick = async ()=>{
+      if (!confirm('¿Eliminar este usuario? Ya no podrá iniciar sesión.')) return;
+      const u = DB.usuarios[Number(btn.dataset.udel)];
+      DB.usuarios.splice(Number(btn.dataset.udel),1); await saveUsuarios();
+      registrarAuditoria('Usuario eliminado', u ? u.correo : '');
+      draw();
+    });
+    document.getElementById('uBody').querySelectorAll('[data-ureset]').forEach(btn=> btn.onclick = async ()=>{
+      const u = DB.usuarios[Number(btn.dataset.ureset)];
+      const nueva = prompt(`Nueva contraseña temporal para ${u.nombre} (${u.correo}):\n(mínimo 6 caracteres — compártala con la persona por un medio seguro)`);
+      if (!nueva) return;
+      if (nueva.trim().length < 6){ alert('La contraseña debe tener al menos 6 caracteres.'); return; }
+      u.passwordHash = await hashText(nueva.trim());
+      u.intentosFallidos = 0; u.bloqueadoHasta = null;
+      await saveUsuarios();
+      registrarAuditoria('Contraseña restablecida por Administrador', u.correo);
+      alert(`Contraseña restablecida para ${u.nombre}. Compártasela de forma segura.`);
+    });
+  };
+  document.getElementById('uSearch').addEventListener('input', draw);
   document.getElementById('addUser').onclick = async ()=>{
     const nombre = document.getElementById('newUserName').value.trim();
     const correo = document.getElementById('newUserEmail').value.trim().toLowerCase();
@@ -2618,8 +2639,14 @@ function renderUsuarios(root){
     });
     await saveUsuarios();
     registrarAuditoria('Usuario creado', `${correo} (${ROLE_LABEL[rol]})`);
-    renderUsuarios(root);
+    document.getElementById('newUserName').value = '';
+    document.getElementById('newUserEmail').value = '';
+    document.getElementById('newUserPass').value = '';
+    document.getElementById('newUserPregunta').value = '';
+    document.getElementById('newUserRespuesta').value = '';
+    draw();
   };
+  draw();
 }
 
 function renderAuditoria(root){

@@ -500,6 +500,7 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
   <section id="s-incidencias" hidden>
     <div class="screenhead"><div class="eyebrow" style="color:#e7d7f2">Convivencia escolar</div><h1>Gestión de Coordinación</h1><p>Registro de incidencias reportadas por los docentes. El coordinador las gestiona y hace el referimiento interno a Orientación.</p></div>
     <div class="kpis" id="i-kpis" style="grid-template-columns:repeat(5,1fr)"></div>
+    <div id="i-list">
     <div class="card" style="padding:18px;margin-top:16px">
       <div class="eyebrow">Registrar incidencia</div>
       <div class="fold open"><div class="fold-h"><span class="ft"><span class="fn">1</span>Estudiante</span><span class="fchev">▾</span></div><div class="fold-b">
@@ -558,8 +559,11 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     </div>
     <div class="card" style="padding:18px;margin-top:16px">
       <div class="eyebrow">Incidencias recientes</div>
+      <p style="color:var(--muted);font-size:13px;margin:.2em 0 10px">Haz clic en una incidencia para abrirla, registrar las acciones del coordinador y marcarla como resuelta o referirla a Orientación.</p>
       <div id="i-body" class="reclist" style="margin-top:10px"></div>
     </div>
+    </div>
+    <div id="i-detail" hidden></div>
   </section>
 
   <!-- ===================== REPORTE DEL DOCENTE ===================== -->
@@ -842,11 +846,12 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
   var screens=["s-login","s-config","s-menu","s-dashboard","s-usuarios","s-perfil","s-estudiantes","s-casos","s-incidencias","s-reporte","s-talleres","s-referimiento","s-caso","s-confirm","s-result","s-planes","s-grupos"];
   var titles={"s-menu":"Inicio","s-dashboard":"Dashboard","s-usuarios":"Usuarios y roles","s-config":"Configuración","s-perfil":"Mi perfil","s-estudiantes":"Estudiantes","s-casos":"Casos de Orientación","s-incidencias":"Gestión de Coordinación","s-reporte":"Reportar a Coordinación","s-talleres":"Talleres","s-referimiento":"Referimiento externo","s-caso":"Análisis de casos","s-confirm":"Análisis de casos","s-result":"Análisis de casos","s-planes":"Estadísticas / Reporte MINERD","s-grupos":"Grupos de apoyo"};
   var HOME_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v9h5v-5h4v5h5v-9"/></svg>';
-  function show(id){
+  var _curScreen=null, _navReady=false;
+  function show(id, fromPop){
     screens.forEach(function(s){ $("#"+s).hidden = (s!==id); });
     var sec=$("#"+id); if(sec){ sec.style.animation="none"; void sec.offsetWidth; sec.style.animation="fadeUp .28s ease both"; }
     var cr=$("#crumbs");
-    if(id==="s-login"){cr.hidden=true; $("#navchips").hidden=true; document.body.classList.add("no-nav"); document.body.classList.remove("nav-open");}
+    if(id==="s-login"){cr.hidden=true; $("#navchips").hidden=true; document.body.classList.add("no-nav"); document.body.classList.remove("nav-open"); _navReady=false;}
     else{
       cr.hidden=false;
       cr.innerHTML='<a class="home" data-go="s-menu" title="Inicio" aria-label="Inicio">'+HOME_SVG+'</a>'+(titles[id]&&id!=="s-menu"?'<span style="color:var(--muted)">›</span> <span style="color:var(--text);font-weight:600">'+esc(titles[id])+'</span>':'<span style="color:var(--text);font-weight:600">Inicio</span>');
@@ -857,7 +862,31 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     }
     $("#logoutBtn").hidden = (id==="s-login");
     window.scrollTo({top:0,behavior:"smooth"});
+    // --- Historial del navegador: que "atrás" navegue entre pantallas, no que saque de la app ---
+    if(!fromPop && id!=="s-login"){
+      try{
+        var st={bruScreen:id};
+        if(!_navReady){ history.replaceState(st,""); _navReady=true; }
+        else if(id!==_curScreen){ history.pushState(st,""); }
+      }catch(_){}
+    }
+    _curScreen=id;
   }
+  // Vuelve a dibujar el contenido de una pantalla (usado por los chips y por el botón atrás).
+  function renderFor(id){
+    if(id==="s-dashboard")renderDashboard(); else if(id==="s-usuarios")renderUsuarios();
+    else if(id==="s-perfil")renderPerfil(); else if(id==="s-casos")renderCasos();
+    else if(id==="s-incidencias")renderIncid(); else if(id==="s-talleres")renderTalleres();
+    else if(id==="s-estudiantes")renderEstudiantes(); else if(id==="s-reporte")renderMisReportes();
+    else if(id==="s-planes")renderMinerd(); else if(id==="s-grupos")renderGruposHome();
+  }
+  window.addEventListener("popstate",function(e){
+    // Si estamos en el login (sesión cerrada) dejamos que el navegador actúe normalmente.
+    var login=$("#s-login"); if(login && !login.hidden) return;
+    var id=(e.state&&e.state.bruScreen)||"s-menu";
+    if(!$("#"+id)) id="s-menu";
+    show(id,true); renderFor(id);
+  });
   // Barra de chips para saltar entre módulos según el rol
   var NAV_ITEMS=[
     {id:"s-menu",lbl:"Inicio",ic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v9h14v-9"/></svg>'},
@@ -898,9 +927,7 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     $("#sidebar").innerHTML='<div class="sbhead">Módulos</div>'+items+adminItems;
   }
   document.addEventListener("click",function(e){
-    var g=e.target.closest("[data-go]"); if(g){var id=g.getAttribute("data-go");show(id);
-      if(id==="s-dashboard")renderDashboard(); if(id==="s-usuarios")renderUsuarios();
-      if(id==="s-perfil")renderPerfil(); if(id==="s-casos")renderCasos(); if(id==="s-incidencias")renderIncid(); if(id==="s-talleres")renderTalleres(); if(id==="s-estudiantes")renderEstudiantes(); if(id==="s-reporte")renderMisReportes(); if(id==="s-planes")renderMinerd(); if(id==="s-grupos")renderGruposHome(); }
+    var g=e.target.closest("[data-go]"); if(g){var id=g.getAttribute("data-go");show(id);renderFor(id);}
   });
   $("#logoutBtn").addEventListener("click",doLogout);
   if($("#brandHome")) $("#brandHome").addEventListener("click",function(){ if($("#s-login").hidden){ show("s-menu"); } });
@@ -1013,8 +1040,8 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
       var es=res[0]&&res[0].data, cs=res[1]&&res[1].data, is=res[2]&&res[2].data, ds=res[3]&&res[3].data;
       if(es){ ESTUDIANTES.length=0; es.forEach(function(r){ ESTUDIANTES.push({matricula:r.matricula||r.codigo||"",nombre:r.nombre||"",nivel:r.nivel||"",curso:r.grado||"",seccion:r.seccion||"",genero:r.genero||"",tutor:r.tutor||"",tel:r.telefono||"",nee:r.nee||"",neep:r.neep||"",dbid:r.id}); }); }
       function nombreDe(cod){ var s=ESTUDIANTES.filter(function(x){return x.matricula===cod;})[0]; return s?s.nombre:(cod||""); }
-      if(cs){ CASOS.length=0; cs.forEach(function(r){ CASOS.push({id:NEXT_CASO++,dbid:r.id,fecha:r.fecha_hecho||String(r.creado_en||"").slice(0,10),curso:r.curso||"",gradoRegistro:r.grado_registro||r.curso||"",cod:r.estudiante_cod||"",nombre:nombreDe(r.estudiante_cod),tipo:r.tipo_caso||"",clasif:r.clasificacion||"leve",estado:r.estado||"abierto",origen:(r.origen==="referido"?"Referido desde incidencia":(r.origen==="directo"?"Directo":(r.origen||"Directo"))),desc:r.descripcion||"",accDoc:r.acciones_docente||"",accCoord:r.acciones_coordinador||"",accPsico:r.acciones_psicologo||"",acuerdo:r.acuerdo||"",familia:!!r.contacto_familia,seguimiento:r.requiere_seguimiento!==false,notas:r.notas_seguimiento||"",analisis:r.analisis||"",refExterno:!!r.ref_externo,refExternoFecha:r.ref_externo_fecha||"",referimiento:r.referimiento||null,visto:true}); }); }
-      if(is){ INCID.length=0; is.forEach(function(r){ INCID.push({id:NEXT_INCID++,dbid:r.id,fecha:r.fecha||String(r.creado_en||"").slice(0,10),curso:r.curso||"",cod:r.estudiante_cod||"",nombre:nombreDe(r.estudiante_cod),tipo:r.tipo||"",nivel:r.nivel||"leve",lugar:r.lugar||"",desc:r.descripcion||"",accDoc:r.acciones_docente||"",accCoord:r.acciones_coordinador||"",familia:!!r.notifico_familia,estado:r.estado||"Registrado",referido:!!r.referido,casoId:null,reportadoPor:r.reportado_nombre||""}); }); }
+      if(cs){ CASOS.length=0; cs.forEach(function(r){ CASOS.push({id:NEXT_CASO++,dbid:r.id,fecha:r.fecha_hecho||String(r.creado_en||"").slice(0,10),curso:r.curso||"",gradoRegistro:r.grado_registro||r.curso||"",cod:r.estudiante_cod||"",nombre:nombreDe(r.estudiante_cod),tipo:r.tipo_caso||"",clasif:r.clasificacion||"leve",estado:r.estado||"abierto",origen:(r.origen==="referido"?"Referido desde incidencia":(r.origen==="directo"?"Directo":(r.origen||"Directo"))),desc:r.descripcion||"",accDoc:r.acciones_docente||"",accCoord:r.acciones_coordinador||"",accPsico:r.acciones_psicologo||"",acuerdo:r.acuerdo||"",acuerdoCon:r.acuerdo_con||"",familiaDicho:r.familia_dicho||"",autorizacionCierre:r.autorizacion_cierre||"",familia:!!r.contacto_familia,seguimiento:r.requiere_seguimiento!==false,notas:r.notas_seguimiento||"",analisis:r.analisis||"",refExterno:!!r.ref_externo,refExternoFecha:r.ref_externo_fecha||"",referimiento:r.referimiento||null,visto:true}); }); }
+      if(is){ INCID.length=0; is.forEach(function(r){ INCID.push({id:NEXT_INCID++,dbid:r.id,fecha:r.fecha||String(r.creado_en||"").slice(0,10),curso:r.curso||"",cod:r.estudiante_cod||"",nombre:nombreDe(r.estudiante_cod),tipo:r.tipo||"",nivel:r.nivel||"leve",lugar:r.lugar||"",desc:r.descripcion||"",accDoc:r.acciones_docente||"",accCoord:r.acciones_coordinador||"",familia:!!r.notifico_familia,estado:r.estado||"Registrado",referido:!!r.referido,resuelto:!!r.resuelto,casoId:null,reportadoPor:r.reportado_nombre||""}); }); }
       if(ds){ for(var k in DOCS_EST) delete DOCS_EST[k]; ds.forEach(function(r){ var mat=r.estudiante_cod||""; (DOCS_EST[mat]=DOCS_EST[mat]||[]).push({id:"d"+r.id,nombre:r.nombre||"documento",tipo:r.tipo||"Otro",fecha:String(r.creado_en||"").slice(0,10),size:r.tamano_bytes?fmtSize(r.tamano_bytes):"",path:r.archivo_path||""}); }); }
     }).catch(function(e){ toast("Aviso de carga","No se pudieron cargar todos los datos desde Supabase. Revisa las políticas (RLS) y la institución del usuario. ("+((e&&e.message)||e)+")"); });
   }
@@ -1273,7 +1300,7 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     show("s-confirm");
   });
   function cell(l,v){return '<div class="field"><label>'+l+'</label><div class="readonly">'+esc(v)+'</div></div>';}
-  function esc(s){return (s||"").replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});}
+  function esc(s){return (s||"").replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
   // Convierte el markdown que devuelve la IA (**negritas**, * viñetas, ## títulos) en HTML legible.
   function mdInline(s){ return s.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/(^|[^\*])\*([^*\n]+)\*(?!\*)/g,'$1<em>$2</em>').replace(/`([^`]+)`/g,'<code style="background:var(--panel);padding:1px 5px;border-radius:5px;font-size:.92em">$1</code>'); }
   function mdToHtml(t){
@@ -1556,12 +1583,16 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     return null;
   }
   // Descarga real en Word (.doc). Funciona en la versión hospedada; el visor bloquea descargas.
-  function descargarDoc(nombre, htmlInner){
-    var full='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">'+
+  function docFullHtml(nombre, htmlInner){
+    return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">'+
       '<head><meta charset="utf-8"><title>'+nombre+'</title>'+
       '<style>body{font-family:Arial,sans-serif;color:#222;font-size:12pt} h2,h3{color:#4A235A} table{border-collapse:collapse;width:100%} td,th{border:1px solid #bbb;padding:4px}</style></head>'+
       '<body><h2>Brújula Escolar — '+nombre.replace(/_/g," ")+'</h2>'+htmlInner+
       '<p style="color:#888;font-size:9pt">Documento generado por Brújula Escolar. Orientación de carácter referencial.</p></body></html>';
+  }
+  function docDataUrl(nombre, htmlInner){ try{ return "data:application/msword;base64,"+btoa(unescape(encodeURIComponent("﻿"+docFullHtml(nombre,htmlInner)))); }catch(e){ return ""; } }
+  function descargarDoc(nombre, htmlInner){
+    var full=docFullHtml(nombre, htmlInner);
     try{
       var blob=new Blob(["﻿"+full],{type:"application/msword"});
       var url=URL.createObjectURL(blob);
@@ -1745,12 +1776,20 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     var sec2='<div class="grid2">'+
         '<div class="field"><label>Clasificación</label><select id="cd-clasif">'+selOpts(c.clasif,["leve","grave","muy grave"])+'</select></div>'+
         '<div class="field"><label>Estado</label><select id="cd-estado">'+selOpts(c.estado,["abierto","en seguimiento","cerrado"])+'</select></div>'+
+      '</div>'+
+      '<div id="cd-cierre-box" '+(c.estado==="cerrado"?"":"hidden")+' style="margin-top:8px">'+
+        '<div class="notice warn">Para <b>cerrar</b> un caso debes adjuntar la <b>autorización de cierre firmada por la Dirección</b>.</div>'+
+        '<div class="field"><label>Autorización de cierre (firmada por la Directora)</label><input type="file" id="cd-cierre-file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"><div class="counter" id="cd-cierre-name">'+(c.autorizacionCierre?("✔ "+esc(c.autorizacionCierre)):"")+'</div></div>'+
       '</div>';
     var sec3=(c.analisis?('<div class="card" style="padding:14px;margin-bottom:12px;background:var(--panel);box-shadow:none"><div class="eyebrow">🧭 Análisis psicoeducativo guardado</div><p style="white-space:pre-wrap;margin:.3em 0 0;font-size:13px;color:var(--muted);max-height:260px;overflow:auto">'+esc(c.analisis)+'</p></div>'):'')+
-      '<div class="field"><label>Acciones tomadas por Orientación</label><textarea id="cd-accPsico" style="min-height:70px">'+esc(c.accPsico||"")+'</textarea></div>'+
+      '<div class="field"><label>Acciones tomadas por Orientación <span style="color:var(--muted);font-weight:400">(una por línea; puedes registrar varias)</span></label><textarea id="cd-accPsico" style="min-height:84px" placeholder="• Entrevista de contención\n• Coordinación con la familia">'+esc(c.accPsico||"")+'</textarea></div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 8px"><button class="btn btn-ghost" id="cd-ia-acc" style="padding:7px 12px;font-size:13px">✨ Sugerir 5 acciones con IA</button></div>'+
+      '<div id="cd-ia-acc-out"></div>'+
       '<div class="field"><label>Acuerdo</label><textarea id="cd-acuerdo" style="min-height:60px">'+esc(c.acuerdo||"")+'</textarea></div>'+
+      '<div class="field"><label>¿Con quién es el acuerdo? <span style="color:var(--muted);font-weight:400">(nombre y relación)</span></label><input type="text" id="cd-acuerdoCon" value="'+esc(c.acuerdoCon||"")+'" placeholder="Ej.: Sra. Rosa Díaz (madre)"></div>'+
       '<div class="field"><label>Notas de seguimiento</label><textarea id="cd-notas" style="min-height:60px">'+esc(c.notas||"")+'</textarea></div>';
     var sec4='<label class="check"><input type="checkbox" id="cd-fam"'+(c.familia?" checked":"")+'><span>Se contactó a la familia</span></label>'+
+      '<div id="cd-fam-box" '+(c.familia?"":"hidden")+' class="field" style="margin-top:6px"><label>¿Qué dijo la familia? <span style="color:var(--muted);font-weight:400">(resumen de la conversación)</span></label><textarea id="cd-familiaDicho" style="min-height:60px">'+esc(c.familiaDicho||"")+'</textarea></div>'+
       '<label class="check"><input type="checkbox" id="cd-seg"'+(c.seguimiento?" checked":"")+'><span>¿Requiere seguimiento?</span></label>'+
       '<div id="seg-options" class="notice info" '+(c.seguimiento?"":"hidden")+' style="margin-top:8px"><b>Ruta de seguimiento:</b>'+
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+
@@ -1758,6 +1797,7 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
         '<button class="btn btn-ghost" data-seg="talleres">🎓 Talleres</button>'+
         '<button class="btn btn-ghost" data-seg="referimiento">📄 Referimiento externo</button>'+
         '</div></div>'+
+      (c.enGrupo?'<div class="notice info" style="margin-top:8px">👥 Este caso también está en un <b>Grupo de apoyo</b> (sigue abierto aquí en Casos de Orientación).</div>':'')+
       (c.refExterno?'<div class="notice warn" style="margin-top:8px">✔ Referido a un psicólogo externo'+(c.refExternoFecha?(" · "+esc(c.refExternoFecha)):"")+'.</div>':'');
     $("#casos-detail").innerHTML=
       '<div class="card" style="padding:18px;margin-top:16px">'+
@@ -1776,13 +1816,22 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
   function guardarCaso(id){
     var c=CASOS.filter(function(x){return x.id===id;})[0]; if(!c)return;
     if($("#cd-cod")){ if(!$("#cd-cod").value.trim()) return toast("Falta la matrícula","Busca el estudiante o escribe su matrícula."); c.cod=$("#cd-cod").value.trim(); c.nombre=$("#cd-nom")?$("#cd-nom").value.trim():c.nombre; c.curso=$("#cd-curso").value.trim(); c.tipo=$("#cd-tipo").value; c.desc=$("#cd-desc").value.trim(); }
-    c.clasif=$("#cd-clasif").value; c.estado=$("#cd-estado").value;
+    var nuevoEstado=$("#cd-estado").value;
+    // Para CERRAR hace falta la autorización firmada por la Dirección.
+    if(nuevoEstado==="cerrado"){
+      var cf=$("#cd-cierre-file");
+      if(cf&&cf.files[0]){ c.autorizacionCierre=cf.files[0].name; if(MODE==="live"&&sbClient){ try{ var pth=(CURRENT.institucion||"inst")+"/casos/cierre_"+Date.now()+"_"+cf.files[0].name.replace(/\s+/g,"_"); sbClient.storage.from("documentos").upload(pth,cf.files[0]); c.autorizacionPath=pth; }catch(e){} } }
+      if(!c.autorizacionCierre){ var box=$("#cd-cierre-box"); if(box)box.hidden=false; return toast("Falta la autorización de cierre","Para cerrar el caso adjunta la autorización firmada por la Directora."); }
+    }
+    c.clasif=$("#cd-clasif").value; c.estado=nuevoEstado;
     c.accPsico=$("#cd-accPsico").value.trim(); c.acuerdo=$("#cd-acuerdo").value.trim(); c.notas=$("#cd-notas").value.trim();
+    if($("#cd-acuerdoCon")) c.acuerdoCon=$("#cd-acuerdoCon").value.trim();
+    if($("#cd-familiaDicho")) c.familiaDicho=$("#cd-familiaDicho").value.trim();
     c.familia=$("#cd-fam").checked; c.seguimiento=$("#cd-seg").checked;
     if(!c.fecha) c.fecha=today();
     if(!c.gradoRegistro) c.gradoRegistro=c.curso;   // grado al momento del registro (no cambia con promociones)
     if(MODE==="live"&&sbClient){
-      var payload={institucion_id:CURRENT.institucion,curso:c.curso,grado_registro:c.gradoRegistro,estudiante_cod:c.cod,tipo_caso:c.tipo,clasificacion:c.clasif,estado:c.estado,origen:(c.origen.indexOf("Referido")>=0?"referido":"directo"),descripcion:c.desc,analisis:c.analisis||null,acciones_psicologo:c.accPsico,acuerdo:c.acuerdo,notas_seguimiento:c.notas,contacto_familia:c.familia,requiere_seguimiento:c.seguimiento,acciones_docente:c.accDoc,acciones_coordinador:c.accCoord};
+      var payload={institucion_id:CURRENT.institucion,curso:c.curso,grado_registro:c.gradoRegistro,estudiante_cod:c.cod,tipo_caso:c.tipo,clasificacion:c.clasif,estado:c.estado,origen:(c.origen.indexOf("Referido")>=0?"referido":"directo"),descripcion:c.desc,analisis:c.analisis||null,acciones_psicologo:c.accPsico,acuerdo:c.acuerdo,acuerdo_con:c.acuerdoCon||null,familia_dicho:c.familiaDicho||null,autorizacion_cierre:c.autorizacionCierre||null,notas_seguimiento:c.notas,contacto_familia:c.familia,requiere_seguimiento:c.seguimiento,acciones_docente:c.accDoc,acciones_coordinador:c.accCoord};
       if(c.dbid){ sbClient.from("casos").update(payload).eq("id",c.dbid); }
       else { Promise.resolve(sbClient.from("casos").insert(payload).select("id").single()).then(function(r){ if(r&&r.data) c.dbid=r.data.id; }); }
     }
@@ -1793,10 +1842,13 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     CASOS.unshift(c); openCaso(c.id,true);
   }
   function guardarEnExpediente(){
-    var analisis=$("#result-body")? $("#result-body").innerText.trim() : "";
-    var c={id:NEXT_CASO++,fecha:today(),curso:state.curso||"",gradoRegistro:state.curso||"",cod:"",nombre:"",tipo:"Socioemocional",clasif:"grave",estado:"abierto",origen:"Análisis de casos",desc:state.desc||"",accDoc:"",accCoord:"",accPsico:"",acuerdo:"",familia:false,seguimiento:true,analisis:analisis,notas:"Guardado desde Análisis de casos"+(state.nivel?(" ("+state.nivel+" "+(state.curso||"")+")"):"")+"."};
-    CASOS.unshift(c); show("s-casos"); openCaso(c.id,true);
-    toast("Guardado en el expediente","Se creó el caso con el análisis completo. Asigna el estudiante (nombre o matrícula), revisa los datos y pulsa “Guardar caso” para conservarlo en Casos de Orientación.");
+    // Un análisis NO se cuenta como caso salvo que se decida darle seguimiento.
+    modalConfirm("¿Darle seguimiento a este caso?","Si eliges darle seguimiento, el análisis se registrará como un caso en Casos de Orientación y contará en las estadísticas. Si no, el análisis no se guarda ni se cuenta.","Sí, darle seguimiento",function(){
+      var analisis=$("#result-body")? $("#result-body").innerText.trim() : "";
+      var c={id:NEXT_CASO++,fecha:today(),curso:state.curso||"",gradoRegistro:state.curso||"",cod:"",nombre:"",tipo:"Socioemocional",clasif:"grave",estado:"abierto",origen:"Análisis de casos",desc:state.desc||"",accDoc:"",accCoord:"",accPsico:"",acuerdo:"",familia:false,seguimiento:true,analisis:analisis,notas:"Guardado desde Análisis de casos"+(state.nivel?(" ("+state.nivel+" "+(state.curso||"")+")"):"")+"."};
+      CASOS.unshift(c); show("s-casos"); openCaso(c.id,true);
+      toast("En seguimiento","Se creó el caso con el análisis. Asigna el estudiante (nombre o matrícula), revisa los datos y pulsa “Guardar caso” para conservarlo.");
+    });
   }
   if($("#guardarExpBtn")) $("#guardarExpBtn").addEventListener("click",guardarEnExpediente);
   if($("#co-fEstado")) $("#co-fEstado").addEventListener("change",renderCasos);
@@ -1807,7 +1859,7 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     if(e.target.id==="cd-volver"){ renderCasos(); return; }
     if(e.target.id==="cd-guardar"){ guardarCaso(+e.target.getAttribute("data-id")); return; }
     var seg=e.target.closest("[data-seg]"); if(seg){ var t=seg.getAttribute("data-seg");
-      if(t==="grupo"){ var cg=CASOS.filter(function(x){return x.id===OPEN_CASO;})[0]; if(cg){ addGrupoDesdeCaso(cg); } show("s-grupos"); renderGruposHome(); toast("Enviado a Grupos de apoyo","El caso se agregó al grupo de apoyo, clasificado según su descripción."); }
+      if(t==="grupo"){ var cg=CASOS.filter(function(x){return x.id===OPEN_CASO;})[0]; if(cg){ if(!cg.enGrupo){ addGrupoDesdeCaso(cg); cg.enGrupo=true; } renderGruposHome(); openCaso(cg.id); toast("Agregado al Grupo de apoyo","El caso también se agregó al grupo de apoyo y SIGUE ABIERTO aquí en Casos de Orientación. Para cerrarlo, cambia el estado a «cerrado» y adjunta la autorización firmada."); } }
       else if(t==="talleres"){ renderTalleres(); show("s-talleres"); }
       else if(t==="referimiento"){ openReferimiento(OPEN_CASO); }
       return; }
@@ -1818,9 +1870,41 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
   });
   document.addEventListener("change",function(e){
     if(e.target.id==="cd-seg"){ var o=$("#seg-options"); if(o)o.hidden=!e.target.checked; }
+    else if(e.target.id==="cd-fam"){ var fb=$("#cd-fam-box"); if(fb)fb.hidden=!e.target.checked; }
+    else if(e.target.id==="cd-estado"){ var cb=$("#cd-cierre-box"); if(cb)cb.hidden=(e.target.value!=="cerrado"); }
+    else if(e.target.id==="cd-cierre-file"){ var n=$("#cd-cierre-name"); if(n)n.textContent=e.target.files[0]?("✔ "+e.target.files[0].name):""; }
     else if(e.target.id==="rf-hubo"){ var v=e.target.value; if($("#rf-uploads"))$("#rf-uploads").hidden=(v!=="Sí"); if($("#rf-cierre"))$("#rf-cierre").hidden=(v!=="No"); }
     else if(e.target.id==="rf-diag-file"){ $("#rf-diag-name").textContent=e.target.files[0]?("✔ "+e.target.files[0].name):""; }
     else if(e.target.id==="rf-plan-file"){ $("#rf-plan-name").textContent=e.target.files[0]?("✔ "+e.target.files[0].name):""; }
+  });
+  // IA: sugerir 5 acciones para el caso abierto (usa la función generar-plan)
+  function sugerirAcciones(){
+    var c=CASOS.filter(function(x){return x.id===OPEN_CASO;})[0]; if(!c) return;
+    var desc=($("#cd-desc")?$("#cd-desc").value:c.desc)||c.desc||"";
+    if(!desc.trim()) return toast("Falta la descripción","Escribe la descripción del caso para que la IA sugiera acciones.");
+    if(MODE!=="live"||!sbClient){ return toast("La IA requiere conexión","Conéctate a Supabase y despliega la función «generar-plan»."); }
+    var btn=$("#cd-ia-acc"), out=$("#cd-ia-acc-out");
+    if(btn){btn.disabled=true;btn.textContent="Generando…";}
+    if(out)out.innerHTML='<div class="card" style="padding:12px;margin-bottom:8px"><p style="color:var(--muted);margin:0">Generando acciones con IA…</p></div>';
+    function fin(){ if(btn){btn.disabled=false;btn.textContent="✨ Sugerir 5 acciones con IA";} }
+    function err(m){ fin(); if(out)out.innerHTML='<div class="card" style="padding:12px;border-left:4px solid var(--danger)"><p style="margin:0">'+esc(m||"No se obtuvo respuesta.")+'</p></div>'; }
+    sbClient.functions.invoke("generar-plan",{body:{tipo:(c.tipo||""),nivel:(c.curso||""),descripcion:desc}}).then(function(r){
+      var d=r&&r.data;
+      if(r&&r.error){ if(r.error.context&&r.error.context.json){ r.error.context.json().then(function(j){err((j&&j.error)||r.error.message);}).catch(function(){err(r.error.message);}); } else err(r.error.message); return; }
+      if(d&&d.error){ err(d.error); return; }
+      var txt=d&&(d.texto||d.acciones||d.analisis||d.text)||"";
+      if(Array.isArray(d&&d.acciones)) txt=d.acciones.join("\n");
+      var items=String(txt).split(/\r?\n/).map(function(s){return s.replace(/^\s*(?:\d+[\.\)]|[-*•])\s*/,"").trim();}).filter(function(s){return s.length>3;}).slice(0,5);
+      if(!items.length){ err("La IA no devolvió acciones."); return; }
+      if(out)out.innerHTML='<div class="card" style="padding:14px;border-left:4px solid var(--pri-3);margin-bottom:8px"><div class="eyebrow">✨ Acciones sugeridas — toca «＋» para agregarlas</div>'+
+        items.map(function(s){return '<div style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><button class="btn btn-ghost cd-add-acc" style="padding:3px 10px;flex:0 0 auto" data-acc="'+esc(s)+'">＋</button><div style="font-size:13px;line-height:1.5">'+esc(s)+'</div></div>';}).join("")+'</div>';
+      fin();
+    }).catch(function(e){ err((e&&e.message)||e); });
+  }
+  if($("#cd-ia-acc")) $("#cd-ia-acc").addEventListener("click",sugerirAcciones);
+  document.addEventListener("click",function(e){
+    if(e.target.id==="cd-ia-acc"){ sugerirAcciones(); return; }
+    var a=e.target.closest(".cd-add-acc"); if(a){ var ta=$("#cd-accPsico"); if(ta){ var v=ta.value.trim(); ta.value=(v?v+"\n":"")+"• "+a.getAttribute("data-acc"); } a.textContent="✓"; a.disabled=true; return; }
   });
 
   // ===== Talleres =====
@@ -1908,15 +1992,25 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
   function guardarReferimiento(id){
     var c=CASOS.filter(function(x){return x.id===id;})[0]; if(!c)return;
     var hubo=$("#rf-hubo")?$("#rf-hubo").value:"";
+    var ref=collectRef();
+    if(!ref.motivo || ref.motivo.trim().length<10) return toast("Revisa el motivo del referimiento","El motivo (sección 1) es obligatorio; describe la situación por la que se refiere al estudiante.");
     if(!hubo) return toast("Falta un dato","Indica si hubo diagnóstico del psicólogo externo.");
-    c.referimiento=collectRef(); c.refExterno=true; c.refExternoFecha=c.referimiento.emision;
+    c.referimiento=ref; c.refExterno=true; c.refExternoFecha=ref.emision;
     var diagEl=$("#rf-diag-file"), planEl=$("#rf-plan-file");
     if(diagEl&&diagEl.files[0]) subirArchivo(diagEl.files[0]);
     if(planEl&&planEl.files[0]) subirArchivo(planEl.files[0]);
-    if(hubo==="No"){ c.estado="cerrado"; toast("Caso cerrado","No hubo diagnóstico del psicólogo externo: el caso se cerró."); }
-    else { c.estado="en seguimiento"; toast("Referimiento guardado","Se registró el diagnóstico y el plan de acción. El caso queda en seguimiento."); }
+    // El formulario (Word) se guarda de inmediato en el historial del estudiante.
+    if(c.cod){
+      var nombreDoc="Referimiento_externo_"+c.cod;
+      var durl=docDataUrl(nombreDoc, refToHtml());
+      (DOCS_EST[c.cod]=DOCS_EST[c.cod]||[]).unshift({id:"d"+Date.now(),nombre:nombreDoc+".doc",tipo:"Referimiento externo",fecha:today(),size:"",dataUrl:durl});
+      if(MODE==="live"&&sbClient){ try{ sbClient.from("documentos_estudiante").insert({institucion_id:CURRENT.institucion,estudiante_cod:c.cod,tipo:"Referimiento externo",nombre:nombreDoc+".doc"}); }catch(e){} }
+    }
+    if(hubo==="No"){ c.estado="cerrado"; }
+    else { c.estado="en seguimiento"; }
     if(MODE==="live"&&sbClient&&c.dbid){ sbClient.from("casos").update({ref_externo:true,ref_externo_fecha:c.refExternoFecha,ref_hubo_diagnostico:(hubo==="Sí"),ref_diag_archivo:c.referimiento.diagName,ref_plan_archivo:c.referimiento.planName,referimiento:c.referimiento,estado:c.estado}).eq("id",c.dbid); }
     openCaso(id);
+    toast("Referimiento registrado","Se guardó el formulario de referimiento en el historial del estudiante (módulo Documentos). 📌 <b>Recuerda guardar también la copia firmada por el padre/madre o tutor en el expediente del estudiante.</b>"+(hubo==="No"?" El caso se cerró por no haber diagnóstico externo.":" El caso queda en seguimiento."));
   }
   function refToHtml(){
     var r=collectRef();
@@ -1953,17 +2047,48 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     {id:2,fecha:"2026-09-23",curso:"1ro D",cod:"2026-0038",nombre:"Ean Xavier Sosa Feliz",tipo:"Salida del aula sin justificación",nivel:"leve",lugar:"Pasillo",desc:"Salió del aula sin permiso.",accDoc:"Diálogo reflexivo.",accCoord:"Amonestación verbal.",familia:false,estado:"Registrado",referido:false,casoId:null}
   ];
   function renderIncid(){
+    if($("#i-detail"))$("#i-detail").hidden=true; if($("#i-list"))$("#i-list").hidden=false;
     var t=INCID.length, l=INCID.filter(function(x){return x.nivel==="leve";}).length, g=INCID.filter(function(x){return x.nivel==="grave";}).length, mg=INCID.filter(function(x){return x.nivel==="muy grave";}).length, rf=INCID.filter(function(x){return x.referido;}).length;
     $("#i-kpis").innerHTML=kpiTile(t,"Total")+kpiTile(l,"Leves")+kpiTile(g,"Graves")+kpiTile(mg,"Muy graves")+kpiTile(rf,"Referidas");
     $("#i-body").innerHTML=INCID.length? INCID.map(function(x){
-      var acts;
-      if(x.referido){ var c=CASOS.filter(function(k){return k.id===x.casoId;})[0]; acts='<span style="font-size:13px;color:var(--muted);align-self:center">Referido a Orientación · estado:</span> '+(c?estadoPill(c.estado):"—"); }
-      else acts='<button class="btn btn-ghost i-ref" data-ref="'+x.id+'">Referir a Orientación</button>';
+      var est, col;
+      if(x.referido){ var c=CASOS.filter(function(k){return k.id===x.casoId;})[0]; est="Referido a Orientación"+(c?(" · "+c.estado):""); col="var(--pri-3)"; }
+      else if(x.resuelto){ est="Resuelto"; col="var(--ok)"; }
+      else { est=x.estado||"Registrado"; col="var(--warn)"; }
       var sub=x.reportadoPor?("Reportado por "+x.reportadoPor):"";
-      return record({nm:(x.nombre||x.cod||"—"),sub:sub,status:x.nivel,statusColor:colorEstado(x.nivel),
-        fields:[["Matrícula",x.cod],["Curso",x.curso],["Fecha",x.fecha],["Tipo",x.tipo],["Familia",x.familia?"Notificada":"—"]],
-        acts:acts});
+      return record({nm:(x.nombre||x.cod||"—"),sub:sub,status:est,statusColor:col,click:true,attrs:'data-inc="'+x.id+'"',
+        fields:[["Matrícula",x.cod],["Curso",x.curso],["Fecha",x.fecha],["Tipo",x.tipo],["Familia",x.familia?"Notificada":"—"]]});
     }).join("") : recEmpty("Sin incidencias.");
+  }
+  function openIncidencia(id){
+    var x=INCID.filter(function(k){return k.id===id;})[0]; if(!x)return; OPEN_INC=id;
+    var cref=x.referido?CASOS.filter(function(k){return k.id===x.casoId;})[0]:null;
+    $("#i-detail").innerHTML=
+      '<div class="card" style="padding:18px;margin-top:16px">'+
+      '<div class="eyebrow">Incidencia · '+esc(x.nombre||x.cod||"—")+(x.reportadoPor?(" · reportada por "+esc(x.reportadoPor)):"")+'</div>'+
+      '<h2 style="font-size:19px;margin:.2em 0">'+esc(x.tipo)+'</h2>'+
+      '<div class="rmeta">'+recField("Matrícula",x.cod)+recField("Curso",x.curso)+recField("Fecha",x.fecha)+recField("Nivel",x.nivel)+recField("Lugar",x.lugar)+'</div>'+
+      '<div class="field" style="margin-top:12px"><label>¿Qué ocurrió? (reportado)</label><textarea id="id-desc" style="min-height:60px" readonly>'+esc(x.desc||"")+'</textarea></div>'+
+      '<div class="field"><label>Acciones del docente</label><textarea style="min-height:50px" readonly>'+esc(x.accDoc||"—")+'</textarea></div>'+
+      '<div class="field"><label>Acciones del coordinador <span style="color:var(--muted);font-weight:400">(una por línea; puedes registrar varias)</span></label><textarea id="id-accCoord" style="min-height:76px" placeholder="• Entrevista con el estudiante\n• Amonestación verbal">'+esc(x.accCoord||"")+'</textarea></div>'+
+      '<label class="check"><input type="checkbox" id="id-fam"'+(x.familia?" checked":"")+'><span>Se notificó / contactó a la familia</span></label>'+
+      '<div id="id-fam-box" '+(x.familia?"":"hidden")+' class="field" style="margin-top:6px"><label>¿Qué dijo la familia?</label><textarea id="id-familiaDicho" style="min-height:50px">'+esc(x.familiaDicho||"")+'</textarea></div>'+
+      (x.referido?('<div class="notice info" style="margin-top:8px">Referido a Orientación · estado del caso: '+(cref?estadoPill(cref.estado):"—")+'</div>')
+        : (x.resuelto?'<div class="notice info" style="margin-top:8px">✔ Incidencia marcada como <b>resuelta</b>.</div>':''))+
+      '<div class="actions" style="flex-wrap:wrap;gap:8px;margin-top:14px">'+
+        '<button class="btn btn-ghost" id="id-volver">← Volver</button>'+
+        '<button class="btn btn-ghost" id="id-guardar">Guardar acciones</button>'+
+        (x.referido?'' : '<button class="btn btn-ok" id="id-resolver">✔ Marcar como resuelto</button><button class="btn btn-primary" id="id-referir">Referir a Orientación</button>')+
+      '</div></div>';
+    $("#i-list").hidden=true; $("#i-detail").hidden=false; window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function guardarIncidDetalle(){
+    var x=INCID.filter(function(k){return k.id===OPEN_INC;})[0]; if(!x)return false;
+    if($("#id-accCoord")) x.accCoord=$("#id-accCoord").value.trim();
+    if($("#id-fam")) x.familia=$("#id-fam").checked;
+    if($("#id-familiaDicho")) x.familiaDicho=$("#id-familiaDicho").value.trim();
+    if(MODE==="live"&&sbClient&&x.dbid){ sbClient.from("incidencias").update({acciones_coordinador:x.accCoord,notifico_familia:x.familia,resuelto:!!x.resuelto,estado:x.estado}).eq("id",x.dbid); }
+    return true;
   }
   function referIncidencia(id){
     var x=INCID.filter(function(k){return k.id===id;})[0]; if(!x||x.referido)return;
@@ -1979,7 +2104,15 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
     ["i-nom","i-curso","i-cod","i-fecha","i-lugar","i-desc","i-accdoc","i-acccoord"].forEach(function(id){$("#"+id).value="";});$("#i-fam").checked=false;
     renderIncid(); toast("Incidencia registrada","Se agregó a las incidencias recientes.");
   });
-  document.addEventListener("click",function(e){ var r=e.target.closest(".i-ref"); if(r){ referIncidencia(+r.getAttribute("data-ref")); } });
+  var OPEN_INC=null;
+  document.addEventListener("click",function(e){
+    var rec=e.target.closest("#i-body .record[data-inc]"); if(rec){ openIncidencia(+rec.getAttribute("data-inc")); return; }
+    if(e.target.id==="id-volver"){ renderIncid(); return; }
+    if(e.target.id==="id-guardar"){ if(guardarIncidDetalle()){ renderIncid(); toast("Acciones guardadas","Se registraron las acciones del coordinador."); } return; }
+    if(e.target.id==="id-resolver"){ var xr=INCID.filter(function(k){return k.id===OPEN_INC;})[0]; if(xr){ guardarIncidDetalle(); xr.resuelto=true; xr.estado="Resuelto"; if(MODE==="live"&&sbClient&&xr.dbid){ sbClient.from("incidencias").update({resuelto:true,estado:"Resuelto"}).eq("id",xr.dbid); } renderIncid(); toast("Incidencia resuelta","La incidencia quedó marcada como resuelta."); } return; }
+    if(e.target.id==="id-referir"){ guardarIncidDetalle(); referIncidencia(OPEN_INC); renderIncid(); return; }
+  });
+  document.addEventListener("change",function(e){ if(e.target.id==="id-fam"){ var fb=$("#id-fam-box"); if(fb)fb.hidden=!e.target.checked; } });
   // Guarda una incidencia en Supabase (persistencia) y enlaza su id de base de datos.
   function guardarIncid(x){
     if(MODE!=="live"||!sbClient) return;

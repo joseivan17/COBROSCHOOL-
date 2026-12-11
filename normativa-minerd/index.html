@@ -434,9 +434,10 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
         <div class="field"><label>Correo</label><input type="text" id="u-correo"></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>Rol</label><select id="u-newrol"><option>orientador</option><option>director</option><option>docente</option><option>admin</option></select></div>
-        <div class="field" style="display:flex;align-items:flex-end"><button class="btn btn-primary" id="u-add" style="width:100%">Agregar usuario</button></div>
+        <div class="field"><label>Rol</label><select id="u-newrol"><option>docente</option><option>coordinador</option><option>orientador</option><option>director</option><option>admin</option></select></div>
+        <div class="field"><label>Contraseña temporal <span style="color:var(--muted);font-weight:400">(opcional; si la dejas vacía se genera una)</span></label><input type="text" id="u-pass" placeholder="mínimo 8 caracteres"></div>
       </div>
+      <div class="field"><button class="btn btn-primary" id="u-add" style="width:100%">Agregar usuario</button></div>
     </div>
     <div class="card" style="padding:18px;margin-top:16px">
       <div class="eyebrow">Usuarios del centro</div>
@@ -1116,8 +1117,14 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
       DEMO_USERS=DEMO_USERS.filter(function(x){return x.id!==id;}); return qq(true);
     },
     addUser:function(u){
-      if(MODE==="live"&&sbClient) return qq(false); // requiere invitación (función del servidor)
-      DEMO_USERS.push({id:"u"+Date.now(),nombre:u.nombre,correo:u.correo,rol:u.rol,activo:true}); return qq(true);
+      if(MODE==="live"&&sbClient){
+        return Promise.resolve(sbClient.functions.invoke("crear-usuario",{body:{nombre:u.nombre,correo:u.correo,rol:u.rol,cargo:u.cargo,password:u.password}})).then(function(r){
+          if(r&&r.error){ if(r.error.context&&typeof r.error.context.json==="function"){ return r.error.context.json().then(function(j){return {ok:false,error:(j&&j.error)||r.error.message};}).catch(function(){return {ok:false,error:r.error.message};}); } return {ok:false,error:r.error.message}; }
+          var d=r&&r.data; if(d&&d.error) return {ok:false,error:d.error};
+          return {ok:true,password:(d&&d.password),correo:(d&&d.correo),rol:(d&&d.rol)};
+        }).catch(function(e){ return {ok:false,error:(e&&e.message)||String(e)}; });
+      }
+      DEMO_USERS.push({id:"u"+Date.now(),nombre:u.nombre,correo:u.correo,rol:u.rol,activo:true}); return qq({ok:true});
     },
     stats:function(){
       if(MODE==="live"&&sbClient){
@@ -1246,9 +1253,20 @@ body.no-nav #sidebar,body.no-nav #menuBtn{display:none}
   $("#s-usuarios").addEventListener("click",function(e){
     if(e.target.id==="u-add"){
       var nombre=$("#u-nombre").value.trim(); if(!nombre)return toast("Falta el nombre","Escribe el nombre del usuario.");
-      DB.addUser({nombre:nombre,correo:$("#u-correo").value.trim(),rol:$("#u-newrol").value}).then(function(ok){
-        if(ok){$("#u-nombre").value="";$("#u-correo").value="";renderUsuarios();toast("Usuario agregado","Se agregó al listado.");}
-        else toast("Requiere backend","En la versión conectada, agregar un usuario nuevo envía una invitación (función del servidor). Cambiar rol, activar y eliminar sí funcionan en línea.");
+      var correo=$("#u-correo").value.trim();
+      if(MODE==="live"&&!/.+@.+\..+/.test(correo))return toast("Falta el correo","Escribe un correo válido: con él la persona iniciará sesión.");
+      var pass=$("#u-pass")?$("#u-pass").value.trim():"";
+      e.target.disabled=true; var _lbl=e.target.textContent; e.target.textContent="Creando…";
+      DB.addUser({nombre:nombre,correo:correo,rol:$("#u-newrol").value,password:pass}).then(function(res){
+        e.target.disabled=false; e.target.textContent=_lbl;
+        if(res&&res.ok){
+          $("#u-nombre").value="";$("#u-correo").value="";if($("#u-pass"))$("#u-pass").value="";renderUsuarios();
+          if(res.password){
+            toast("Usuario creado ✅","Login creado para <b>"+esc(res.correo||correo)+"</b> con rol <b>"+esc(res.rol||$("#u-newrol").value)+"</b>.<br><br>Contraseña temporal:<br><span style=\"display:inline-block;margin-top:4px;font-size:16px;font-weight:700;background:var(--panel);padding:6px 12px;border-radius:8px;letter-spacing:.5px\">"+esc(res.password)+"</span><br><br>Compártela con la persona (puede cambiarla luego). <b>Guárdala ahora: no se vuelve a mostrar.</b>");
+          } else { toast("Usuario agregado","Se agregó al listado."); }
+        } else {
+          toast("No se pudo crear el usuario",(res&&res.error)?esc(res.error):"Ocurrió un error. Si la app no está conectada a Supabase, esta función solo trabaja en la versión en línea.");
+        }
       });
       return;
     }
